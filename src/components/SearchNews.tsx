@@ -24,39 +24,68 @@ const TRENDING_SEARCHES = [
 ];
 
 export default function SearchNews({ defaultQuery = '' }: SearchNewsProps) {
-  const [articles, setArticles] = useState<NewsArticle[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState(defaultQuery);
+  const [searchAttempt, setSearchAttempt] = useState(0);
+  const [results, setResults] = useState<{
+    query: string;
+    attempt: number;
+    articles: NewsArticle[];
+    error: string | null;
+  }>(() => ({
+    query: defaultQuery.trim(),
+    attempt: -1,
+    articles: [],
+    error: null,
+  }));
+  const normalizedQuery = searchQuery.trim();
 
   useEffect(() => {
-    if (!searchQuery) {
-      setArticles([]);
-      return;
-    }
+    if (!normalizedQuery) return;
 
+    let active = true;
+    const attempt = searchAttempt;
     const fetchSearchResults = async () => {
-      setIsLoading(true);
-      setError(null);
       try {
         const newsService = new NewsAPIService();
-        const response = await newsService.searchNews(searchQuery, 'publishedAt', 20, 'es');
-        setArticles(response.articles);
+        const response = await newsService.searchNews(normalizedQuery, 'publishedAt', 20, 'es');
+        if (active) {
+          setResults({
+            query: normalizedQuery,
+            attempt,
+            articles: response.articles,
+            error: null,
+          });
+        }
       } catch (err) {
-        setError(
-          'No pudimos encontrar noticias. Verifica tu búsqueda e intenta de nuevo.'
-        );
-        console.error(err);
-      } finally {
-        setIsLoading(false);
+        if (active) {
+          setResults({
+            query: normalizedQuery,
+            attempt,
+            articles: [],
+            error: 'No pudimos encontrar noticias. Verifica tu búsqueda e intenta de nuevo.',
+          });
+          console.error(err);
+        }
       }
     };
 
     fetchSearchResults();
-  }, [searchQuery]);
+    return () => {
+      active = false;
+    };
+  }, [normalizedQuery, searchAttempt]);
+
+  const currentResults =
+    results.query === normalizedQuery && results.attempt === searchAttempt
+      ? results
+      : null;
+  const articles = currentResults?.articles ?? [];
+  const error = currentResults?.error ?? null;
+  const isLoading = Boolean(normalizedQuery) && currentResults === null;
 
   const handleSearch = (query: string) => {
     setSearchQuery(query);
+    setSearchAttempt((attempt) => attempt + 1);
   };
 
   const handleTrendingClick = (query: string) => {
@@ -72,7 +101,7 @@ export default function SearchNews({ defaultQuery = '' }: SearchNewsProps) {
       </div>
 
       {/* Trending Searches */}
-      {!searchQuery && (
+      {!normalizedQuery && (
         <div className="rounded-lg border border-gray-200 bg-white p-6">
           <h3 className="mb-4 flex items-center gap-2 text-sm font-bold text-gray-900">
             <Flame size={16} className="text-orange-500" />
@@ -93,7 +122,7 @@ export default function SearchNews({ defaultQuery = '' }: SearchNewsProps) {
       )}
 
       {/* Results */}
-      {searchQuery && (
+      {normalizedQuery && (
         <>
           {error ? (
             <ErrorMessage
@@ -109,7 +138,7 @@ export default function SearchNews({ defaultQuery = '' }: SearchNewsProps) {
                 <p className="text-xs text-gray-600">
                   {articles.length} resultados encontrados para:
                 </p>
-                <p className="mt-1 text-sm font-bold text-gray-900">&quot;{searchQuery}&quot;</p>
+                <p className="mt-1 text-sm font-bold text-gray-900">&quot;{normalizedQuery}&quot;</p>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -121,7 +150,7 @@ export default function SearchNews({ defaultQuery = '' }: SearchNewsProps) {
           ) : (
             <div className="rounded-lg border border-gray-200 bg-gray-50 px-6 py-6 text-center">
               <p className="text-sm font-semibold text-gray-900">
-                No se encontraron resultados para &quot;{searchQuery}&quot;
+                No se encontraron resultados para &quot;{normalizedQuery}&quot;
               </p>
               <p className="mt-1 text-xs text-gray-600">
                 Intenta con otras palabras clave
