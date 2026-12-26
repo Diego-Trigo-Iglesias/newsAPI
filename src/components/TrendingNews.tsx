@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import NewsAPIService, { NewsArticle } from '@/services/newsapi';
+import { getTopHeadlines, type NewsArticle } from '@/services/newsapi';
 import NewsCard from './NewsCard';
 import LoadingSpinner from './LoadingSpinner';
 import ErrorMessage from './ErrorMessage';
@@ -18,45 +18,44 @@ const COUNTRIES = [
 ];
 
 export default function TrendingNews() {
-  const [articles, setArticles] = useState<NewsArticle[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [selectedCountry, setSelectedCountry] = useState('US');
+  const [attempt, setAttempt] = useState(0);
+  const [results, setResults] = useState<{
+    country: string;
+    attempt: number;
+    articles: NewsArticle[];
+    error: string | null;
+  } | null>(null);
 
   useEffect(() => {
+    const controller = new AbortController();
     const fetchTrendingNews = async () => {
-      setIsLoading(true);
-      setError(null);
       try {
-        const newsService = new NewsAPIService();
-        const response = await newsService.getTopHeadlines(selectedCountry, 20);
-        setArticles(response.articles);
+        const articles = await getTopHeadlines(selectedCountry, controller.signal);
+        if (!controller.signal.aborted) {
+          setResults({ country: selectedCountry, attempt, articles, error: null });
+        }
       } catch (err) {
-        setError(
-          'No pudimos cargar las noticias en este momento. Por favor, intenta de nuevo más tarde.'
-        );
-        console.error(err);
-      } finally {
-        setIsLoading(false);
+        if (!controller.signal.aborted) {
+          setResults({
+            country: selectedCountry,
+            attempt,
+            articles: [],
+            error:
+              'No pudimos cargar las noticias en este momento. Por favor, intenta de nuevo más tarde.',
+          });
+          console.error(err);
+        }
       }
     };
 
     fetchTrendingNews();
-  }, [selectedCountry]);
+    return () => controller.abort();
+  }, [selectedCountry, attempt]);
 
-  const handleRetry = () => {
-    // Retry fetching
-  };
-
-  if (error) {
-    return (
-      <ErrorMessage
-        title="Error al cargar noticias"
-        message={error}
-        onRetry={handleRetry}
-      />
-    );
-  }
+  // Mientras los resultados no sean de la selección actual, se está cargando.
+  const current =
+    results?.country === selectedCountry && results.attempt === attempt ? results : null;
 
   return (
     <div className="space-y-6">
@@ -81,11 +80,21 @@ export default function TrendingNews() {
       </div>
 
       {/* News Grid */}
-      {isLoading ? (
+      {!current ? (
         <LoadingSpinner />
+      ) : current.error ? (
+        <ErrorMessage
+          title="Error al cargar noticias"
+          message={current.error}
+          onRetry={() => setAttempt((value) => value + 1)}
+        />
+      ) : current.articles.length === 0 ? (
+        <p className="rounded-lg border border-gray-200 bg-gray-50 px-6 py-6 text-center text-sm text-gray-600">
+          No hay noticias disponibles para este país.
+        </p>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {articles.map((article) => (
+          {current.articles.map((article) => (
             <NewsCard key={article.url} article={article} />
           ))}
         </div>

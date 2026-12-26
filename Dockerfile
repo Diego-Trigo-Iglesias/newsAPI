@@ -1,38 +1,33 @@
-# Build stage
+# Etapa de compilación
 FROM node:26-alpine AS builder
 
 WORKDIR /app
 
-# Copy package files
 COPY package*.json ./
-
-# Install dependencies
 RUN npm ci
 
-# Copy source code
 COPY . .
-
-# Build the application
 RUN npm run build
 
-# Production stage
+# Etapa de producción
 FROM node:26-alpine
 
 WORKDIR /app
-
-# Install only production dependencies
-COPY package*.json ./
-RUN npm ci --only=production
-
-# Copy built application from builder
-COPY --from=builder /app/.next ./.next
-COPY --from=builder /app/public ./public
-
-# Expose port
-EXPOSE 3000
-
-# Set environment variables
 ENV NODE_ENV=production
 
-# Start the application
+COPY package*.json ./
+RUN npm ci --omit=dev
+
+COPY --from=builder /app/next.config.js ./
+COPY --from=builder /app/public ./public
+# Next escribe su caché en .next, así que debe pertenecer al usuario sin privilegios.
+COPY --from=builder --chown=node:node /app/.next ./.next
+
+USER node
+
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=10s --retries=3 --start-period=40s \
+  CMD wget --quiet --tries=1 --spider http://127.0.0.1:3000 || exit 1
+
 CMD ["npm", "start"]

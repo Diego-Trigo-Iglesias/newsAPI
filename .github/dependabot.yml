@@ -26,3 +26,10 @@ updates:
       day: "monday"
       time: "04:00"
       timezone: "Europe/Madrid"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "04:00"
+      timezone: "Europe/Madrid"
