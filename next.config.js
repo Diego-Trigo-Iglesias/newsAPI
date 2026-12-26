@@ -1,11 +1,9 @@
+/** @type {import('next').NextConfig} */
 const nextConfig = {
   images: {
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: '**',
-      },
-    ],
+    // Las fotos vienen de cualquier medio: se sirven desde su origen para que
+    // el optimizador de Next no actúe como proxy de imágenes abierto.
+    unoptimized: true,
   },
 };
 
