@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import NewsAPIService, { NewsArticle } from '@/services/newsapi';
+import { searchNews, type NewsArticle } from '@/services/newsapi';
 import NewsCard from './NewsCard';
 import LoadingSpinner from './LoadingSpinner';
 import ErrorMessage from './ErrorMessage';
@@ -42,27 +42,26 @@ export default function SearchNews({ defaultQuery = '' }: SearchNewsProps) {
   useEffect(() => {
     if (!normalizedQuery) return;
 
-    let active = true;
+    const controller = new AbortController();
     const attempt = searchAttempt;
     const fetchSearchResults = async () => {
       try {
-        const newsService = new NewsAPIService();
-        const response = await newsService.searchNews(normalizedQuery, 'publishedAt', 20, 'es');
-        if (active) {
+        const articles = await searchNews(normalizedQuery, controller.signal);
+        if (!controller.signal.aborted) {
           setResults({
             query: normalizedQuery,
             attempt,
-            articles: response.articles,
+            articles,
             error: null,
           });
         }
       } catch (err) {
-        if (active) {
+        if (!controller.signal.aborted) {
           setResults({
             query: normalizedQuery,
             attempt,
             articles: [],
-            error: 'No pudimos encontrar noticias. Verifica tu búsqueda e intenta de nuevo.',
+            error: 'No pudimos obtener las noticias en este momento. Inténtalo de nuevo más tarde.',
           });
           console.error(err);
         }
@@ -70,9 +69,7 @@ export default function SearchNews({ defaultQuery = '' }: SearchNewsProps) {
     };
 
     fetchSearchResults();
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [normalizedQuery, searchAttempt]);
 
   const currentResults =
